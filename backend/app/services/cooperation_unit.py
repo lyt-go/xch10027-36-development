@@ -20,9 +20,12 @@ class CooperationUnitService(BaseModuleService):
     def list_entries(self, *, filters=None, keyword=None, status=None, page=1, size=20):
         items, total = super().list_entries(filters=filters, keyword=keyword, status=status, page=page, size=size)
         for item in items:
-            content = item.get("协作内容", "")
+            content = item.get("协作内容") or ""
             voyages = [r for r in store.rows("research_voyage")
-                       if content in r.get("备注说明", "") or content in r.get("调查目标", "")]
+                       if content and (
+                           content in (r.get("备注说明") or "")
+                           or content in (r.get("调查目标") or "")
+                       )]
             item["_link_voyages"] = len(voyages)
             item["_voyages_active"] = len([v for v in voyages if v.get("status") == "执行中"])
         return items, total

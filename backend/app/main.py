@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.routers import ROUTERS
+from app.services.research_voyage import ResearchVoyageService
 from app.store import store
 
 app = FastAPI(title="海洋环境监测数据分析系统", version="1.0.0")
@@ -34,7 +35,13 @@ def overview() -> dict[str, object]:
     return store.overview()
 
 
+@app.get("/api/voyage-conflict", response_model=dict)
+def voyage_conflict() -> dict[str, object]:
+    """兼容入口：航次冲突交接视图（与 /api/research_voyage/conflict 一致）。"""
+    return ResearchVoyageService().conflict_snapshot()
+
+
 # 资源路由含 /api/{module}，必须放在 health / overview 之后注册，
-# 否则固定路径会被动态路径抢先匹配。
+# 否则固定路径会被动态路径抢先匹配；ROUTERS 里 voyage 排在 resource 前面。
 for module in ROUTERS:
     app.include_router(module.router)

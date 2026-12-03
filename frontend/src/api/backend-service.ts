@@ -1,6 +1,8 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult, EntryRow, OverviewResult, PageResult, VoyageConflict,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -38,10 +40,56 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  remark?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, remark }),
+  })
+  return await response.json()
+}
+
+/** 航次冲突交接视图：窗口、可出航者、受阻船舶与接续位置 */
+export async function loadVoyageConflict(
+  voyageNumber?: string,
+  stationCode?: string,
+): Promise<VoyageConflict> {
+  const query = new URLSearchParams()
+  if (voyageNumber) query.set('voyage_number', voyageNumber)
+  if (stationCode) query.set('station_code', stationCode)
+  const suffix = query.toString()
+  const response = await request(`/api/research_voyage/conflict${suffix ? `?${suffix}` : ''}`)
+  if (!response.ok) throw new Error('航次冲突视图读取失败')
+  return await response.json()
+}
+
+/** 改派航次：给另一艘船安排接续窗口 */
+export async function reassignVoyage(
+  id: number,
+  payload: {
+    voyage_number?: string
+    ship_name?: string
+    station_code?: string
+    window_start?: string
+    window_end?: string
+    remark?: string
+  },
+): Promise<ActionResult> {
+  const response = await request(`/api/research_voyage/${id}/reassign`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return await response.json()
+}
+
+/** 站点调度接办未落定的出航窗口 */
+export async function acceptDispatch(
+  dispatchId: number,
+  payload: { voyage_number?: string; remark?: string } = {},
+): Promise<ActionResult> {
+  const response = await request(`/api/research_voyage/dispatch/${dispatchId}/accept`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
   })
   return await response.json()
 }

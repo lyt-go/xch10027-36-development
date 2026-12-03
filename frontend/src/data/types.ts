@@ -152,3 +152,128 @@ export type DependencyMap = {
     role: string
   }>
 }
+
+/** 通用工作台类型：资源路由与动作接口的统一契约。 */
+export type ModuleMeta = {
+  key: string
+  name: string
+  entity: string
+  desc: string
+  fields: string[]
+  statuses: string[]
+  actions: string[]
+  hold: null
+  actionTargets: Record<string, string>
+  metrics: string[]
+}
+
+export type EntryRow = {
+  id: number | string
+  status?: string
+  [field: string]: unknown
+}
+
+export type PageResult = {
+  items: EntryRow[]
+  total: number
+  page?: number
+  size?: number
+}
+
+export type ActionResult = {
+  ok: boolean
+  message: string
+  entry?: EntryRow | null
+}
+
+export type OverviewResult = {
+  cards: { label: string; value: number }[]
+  modules: { name: string; created: number; pending: number; abnormal: number }[]
+}
+
+/** 航次冲突交接视图 */
+export type VoyageRowView = {
+  id: number | string
+  '航次编号': string
+  '船舶名称': string
+  status: string
+  '窗口凭据': string
+  '凭据状态': string
+  '可出航': boolean
+  '出航资格': string
+  '接续窗口': string
+  '失效原因': string
+  '延迟原因': string
+  '原预约状态': string
+}
+
+export type VoyageAlternative = {
+  '航次编号': string
+  '船舶名称': string
+  原因: string
+  '可出航窗口': string
+  '原凭据': string
+  '原凭据状态': string
+}
+
+export type AdjacentStation = {
+  '站点编号': string
+  '站点名称': string
+  '调查海域': string
+  '可出航窗口': string
+  说明: string
+}
+
+export type VoyageWindowGroup = {
+  '站点编号': string
+  '站点名称': string
+  '调查海域': string
+  '窗口开始时间': string
+  '窗口结束时间': string
+  窗口: string
+  '窗口凭据': string
+  冲突: boolean
+  航次: VoyageRowView[]
+  '可出航': VoyageRowView[]
+  受阻: VoyageRowView[]
+  '可出航者': VoyageRowView | null
+  受阻船舶: VoyageAlternative[]
+  '另一艘可办窗口': string
+  '接续位置': string
+  邻站: AdjacentStation[]
+}
+
+export type VoyageEvent = {
+  id: number
+  时间: string
+  '事件类型': string
+  '航次编号': string
+  '船舶名称': string
+  '站点编号': string
+  窗口: string
+  '窗口凭据': string
+  说明: string
+}
+
+export type VoyageDispatch = {
+  id: number
+  '调度编号': string
+  '站点编号': string
+  '窗口开始时间': string
+  '窗口结束时间': string
+  '航次编号': string
+  '船舶名称': string
+  '原凭据编号': string
+  '接办状态': string
+  '接办航次': string
+  '接办说明': string
+  '创建时间': string
+}
+
+export type VoyageConflict = {
+  items: VoyageWindowGroup[]
+  windows: VoyageWindowGroup[]
+  events: VoyageEvent[]
+  dispatches: VoyageDispatch[]
+  summary: Record<string, number>
+}

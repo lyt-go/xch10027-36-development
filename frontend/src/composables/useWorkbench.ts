@@ -8,8 +8,11 @@ import {
   runAction as applyAction,
   loadStationMap,
   loadRedTidePanel,
+  loadVoyageConflict,
+  reassignVoyage,
+  acceptDispatch,
 } from '@/api/backend-service'
-import type { EntryRow } from '@/data/types'
+import type { EntryRow, VoyageConflict } from '@/data/types'
 
 export function useWorkbench(moduleKey: string) {
   const meta = moduleMeta(moduleKey)
@@ -26,6 +29,8 @@ export function useWorkbench(moduleKey: string) {
   const stationMapData = ref<any>(null)
   const redTideData = ref<any>(null)
   const redTideRisk = ref<string>('low')
+  const voyageConflict = ref<VoyageConflict | null>(null)
+  const conflictVoyage = ref('')
 
   const stats = computed(() => [
     { label: meta.metrics[0], value: total.value },
@@ -103,14 +108,54 @@ export function useWorkbench(moduleKey: string) {
     }
   }
 
-  async function runAction(action: string, row: EntryRow) {
+  async function runAction(action: string, row: EntryRow, remark?: string) {
     errorMessage.value = ''
     try {
-      const result = await applyAction(meta.key, Number(row.id), action)
+      const result = await applyAction(meta.key, Number(row.id), action, remark)
       if (!result.ok) throw new Error(result.message)
       await reload()
+      await loadConflict()
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : '操作失败'
+    }
+  }
+
+  async function loadConflict() {
+    if (meta.key !== 'research_voyage') return
+    try {
+      voyageConflict.value = await loadVoyageConflict(conflictVoyage.value || undefined)
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '航次冲突视图读取失败'
+    }
+  }
+
+  async function changeConflictVoyage(number: string) {
+    conflictVoyage.value = number
+    await loadConflict()
+  }
+
+  async function reassign(row: EntryRow, payload: Record<string, string>): Promise<boolean> {
+    errorMessage.value = ''
+    try {
+      const result = await reassignVoyage(Number(row.id), payload)
+      if (!result.ok) throw new Error(result.message)
+      await reload()
+      await loadConflict()
+      return true
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '改派失败'
+      return false
+    }
+  }
+
+  async function acceptPendingDispatch(dispatchId: number, voyageNumber: string) {
+    errorMessage.value = ''
+    try {
+      const result = await acceptDispatch(dispatchId, { voyage_number: voyageNumber })
+      if (!result.ok) throw new Error(result.message)
+      await loadConflict()
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : '调度接办失败'
     }
   }
 
@@ -119,6 +164,9 @@ export function useWorkbench(moduleKey: string) {
       try {
         stationMapData.value = await loadStationMap()
       } catch { /* 面板数据可选加载 */ }
+    }
+    if (meta.key === 'research_voyage') {
+      await loadConflict()
     }
     if (meta.key === 'red_tide_alert') {
       try {
@@ -161,6 +209,8 @@ export function useWorkbench(moduleKey: string) {
     stationMapData,
     redTideData,
     redTideRisk,
+    voyageConflict,
+    conflictVoyage,
     stats,
     stationChains,
     statusSummary,
@@ -171,5 +221,9 @@ export function useWorkbench(moduleKey: string) {
     submitCreate,
     runAction,
     reload,
+    loadConflict,
+    changeConflictVoyage,
+    reassign,
+    acceptPendingDispatch,
   }
 }

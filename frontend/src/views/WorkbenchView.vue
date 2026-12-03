@@ -72,6 +72,110 @@
         </article>
       </div>
     </div>
+    <!-- 航次冲突交接视图：窗口、可出航者、另一艘可办窗口与邻站 -->
+    <div v-if="meta.key === 'research_voyage'" class="voyage-conflict-panel" data-testid="voyage-conflict-panel">
+      <div class="dash-title-row">
+        <h3 class="dash-title">航次冲突交接视图</h3>
+        <label class="conflict-filter">
+          <span>按航次核对</span>
+          <input
+            v-model="conflictVoyage"
+            data-testid="conflict-voyage"
+            placeholder="如 voy_v81"
+            @change="changeConflictVoyage(conflictVoyage)"
+          />
+        </label>
+        <button class="btn ghost" data-testid="conflict-refresh" type="button" @click="loadConflict">
+          刷新交接
+        </button>
+      </div>
+      <p class="conflict-hint">
+        窗口按实际站号和起止时间分别确认；同名站属另一海域时使用不同站号，不因此被锁。
+        同一站的重叠时段只支持一份有效出航凭据。
+      </p>
+      <div v-if="voyageConflict" class="conflict-summary">
+        <span v-for="(value, label) in voyageConflict.summary" :key="String(label)">
+          {{ label }}：<strong>{{ value }}</strong>
+        </span>
+      </div>
+      <div v-if="voyageConflict?.items?.length" class="conflict-grid">
+        <article
+          v-for="group in voyageConflict.items"
+          :key="group['站点编号'] + group['窗口开始时间']"
+          class="conflict-card"
+          :class="group.冲突 ? 'conflict' : 'clear'"
+          :data-testid="`window-${group['站点编号']}`"
+        >
+          <div class="conflict-card-head">
+            <strong>{{ group['站点名称'] || group['站点编号'] }}</strong>
+            <span class="conflict-tag">{{ group.冲突 ? '出航冲突' : '窗口单一' }}</span>
+          </div>
+          <span class="conflict-meta">
+            实际站号 {{ group['站点编号'] }} · {{ group['调查海域'] }} · 窗口 {{ group['窗口'] }}
+          </span>
+          <span v-if="group['可出航者']" class="conflict-ok" data-testid="departure-eligible">
+            可出航：{{ group['可出航者']['航次编号'] }}（{{ group['可出航者']['船舶名称'] || '未指定船舶' }}）
+            · 凭据 {{ group['可出航者']['窗口凭据'] || '待签发' }}（{{ group['可出航者']['凭据状态'] }}）
+          </span>
+          <span v-else class="conflict-blocked">当前该窗口没有可出航凭据</span>
+          <div v-if="group.受阻船舶?.length" class="conflict-alt">
+            <span
+              v-for="alt in group.受阻船舶"
+              :key="alt['航次编号']"
+              data-testid="conflict-alternative"
+            >
+              受阻：{{ alt['航次编号'] }}（{{ alt['船舶名称'] || '未指定' }}）— {{ alt['原因'] }}
+              <template v-if="alt['可出航窗口']">；可办窗口 {{ alt['可出航窗口'] }}</template>
+            </span>
+          </div>
+          <div v-if="group.邻站?.length" class="conflict-neighbors">
+            <span v-for="station in group.邻站" :key="station['站点编号']">
+              邻站 {{ station['站点编号'] }}（{{ station['站点名称'] }}）:
+              {{ station['可出航窗口'] || '暂无窗口' }} · {{ station['说明'] }}
+            </span>
+          </div>
+          <div class="conflict-rows">
+            <span v-for="row in group.航次" :key="row.id" :data-testid="`conflict-row-${row['航次编号']}`">
+              {{ row['航次编号'] }} / {{ row['船舶名称'] || '未指定' }} / {{ row['status'] }}
+              / {{ row['凭据状态'] || '未签发' }} — {{ row['出航资格'] }}
+              <template v-if="row['失效原因']">（原预约失效：{{ row['失效原因'] }}）</template>
+            </span>
+          </div>
+        </article>
+      </div>
+      <p v-else class="empty-state">暂无需要交接的航次窗口</p>
+      <div v-if="voyageConflict?.dispatches?.length" class="conflict-dispatch">
+        <h4>站点调度接办</h4>
+        <article v-for="item in voyageConflict.dispatches" :key="item.id" data-testid="dispatch-item">
+          <span>
+            {{ item['调度编号'] }} · 站 {{ item['站点编号'] }} · {{ item['窗口开始时间'] }}–{{ item['窗口结束时间'] }}
+            · 原航次 {{ item['航次编号'] }}（{{ item['船舶名称'] || '未指定' }}）
+            · {{ item['接办状态'] }}
+            <template v-if="item['接办航次']"> → {{ item['接办航次'] }}</template>
+          </span>
+          <button
+            v-if="item['接办状态'] === '待接办'"
+            class="link"
+            type="button"
+            :data-testid="`dispatch-accept-${item.id}`"
+            @click="acceptPendingDispatch(item.id, conflictVoyage)"
+          >
+            接办窗口
+          </button>
+        </article>
+      </div>
+      <div v-if="voyageConflict?.events?.length" class="conflict-events">
+        <h4>交接记录（领取／通知／回执／延迟／改派）</h4>
+        <ul>
+          <li v-for="event in voyageConflict.events" :key="event.id" :data-testid="`event-${event['事件类型']}`">
+            <strong>{{ event['事件类型'] }}</strong>
+            · {{ event['航次编号'] }}（{{ event['船舶名称'] || '未指定' }}）
+            · {{ event['窗口'] || event['站点编号'] }} · {{ event['时间'] }}
+            <span class="event-detail">{{ event['说明'] }}</span>
+          </li>
+        </ul>
+      </div>
+    </div>
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -102,7 +206,15 @@
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
-          <td>{{ row.status }}</td>
+          <td>
+            {{ row.status }}
+            <span
+              v-if="meta.key === 'research_voyage'"
+              class="eligibility"
+              :class="row['_可出航'] ? 'ok' : 'blocked'"
+              :data-testid="`eligibility-${row['航次编号']}`"
+            >{{ row['_出航资格'] }}</span>
+          </td>
           <td class="cross-links-cell"><span class="cross-link-tag" v-for="(link, lk) in extractCrossLinks(row)" :key="String(lk)">{{ link }}</span></td>
           <td class="row-actions">
             <button
@@ -111,7 +223,8 @@
               class="link"
               type="button"
               :data-testid="`action-${row.id}-${action}`"
-              @click="runAction(action, row)"
+              :title="action === '确认出航' ? String(row['_出航资格'] ?? '') : undefined"
+              @click="handleAction(action, row)"
             >
               {{ action }}
             </button>
@@ -174,10 +287,84 @@ const {
   openCreate,
   submitCreate,
   runAction,
+  reload,
+  reassign,
+  voyageConflict,
+  conflictVoyage,
+  loadConflict,
+  changeConflictVoyage,
+  acceptPendingDispatch,
 } = useWorkbench(props.moduleKey)
+
+// 确认出航 / 提交延迟需要船长补充说明：延迟原因会进入交接记录，
+// 也是受影响船长查询原预约为何失效的依据。
+function handleAction(action: string, row: import('@/data/types').EntryRow) {
+  if (action === '提交延迟') {
+    const reason = window.prompt('提交延迟的原因（接班人据此改派与查询原预约失效原因）', '上一组复测延迟')
+    if (reason === null) return
+    void runAction(action, row, reason || '上一组复测延迟')
+    return
+  }
+  if (action === '释放窗口') {
+    const reason = window.prompt('释放窗口的说明', '主动释放出航窗口')
+    if (reason === null) return
+    void runAction(action, row, reason || '主动释放出航窗口')
+    return
+  }
+  if (action === '改派航次') {
+    const target = window.prompt('改派给哪个航次（接班人已排好的航次编号）', 'voy_v82')
+    if (target === null) return
+    const ship = window.prompt('接管船舶名称', '科学2号')
+    if (ship === null) return
+    const start = window.prompt('接续窗口开始时间（留空沿用原窗口）', '') ?? ''
+    const end = window.prompt('接续窗口结束时间（留空沿用原窗口）', '') ?? ''
+    void reassign(row, {
+      voyage_number: target,
+      ship_name: ship,
+      station_code: String(row['站点编号'] ?? ''),
+      window_start: start,
+      window_end: end,
+      remark: '接班人改派',
+    })
+    return
+  }
+  void runAction(action, row)
+}
 </script>
 
 <style scoped>
+.voyage-conflict-panel {
+  background: #f7fbf4;
+  border: 1px solid #cfdbd5;
+  border-left: 4px solid #175849;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.dash-title-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.dash-title-row .dash-title { margin: 0; border: none; padding: 0; flex: 1; }
+.conflict-filter { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #50665e; }
+.conflict-filter input { border: 1px solid #cfdbd5; border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+.conflict-hint { font-size: 12px; color: #50665e; margin: 8px 0; }
+.conflict-summary { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin-bottom: 10px; }
+.conflict-summary strong { font-size: 15px; color: #175849; }
+.conflict-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.conflict-card { background: #fff; border: 1px solid #cfdbd5; border-left: 4px solid #22a06b; border-radius: 6px; padding: 10px 12px; font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+.conflict-card.conflict { border-left-color: #d97706; background: #fffdf5; }
+.conflict-card-head { display: flex; justify-content: space-between; align-items: center; }
+.conflict-tag { font-size: 11px; padding: 1px 7px; border-radius: 3px; background: #e7f5ec; color: #14663f; }
+.conflict.conflict-tag, .conflict .conflict-tag { background: #fdf0d5; color: #9a5b00; }
+.conflict-meta { color: #50665e; }
+.conflict-ok { color: #14663f; font-weight: 600; }
+.conflict-blocked { color: #9a5b00; font-weight: 600; }
+.conflict-alt span, .conflict-neighbors span, .conflict-rows span { display: block; padding: 2px 0; border-top: 1px dashed #e2e8e4; color: #33463d; }
+.conflict-dispatch, .conflict-events { margin-top: 12px; font-size: 12px; }
+.conflict-dispatch article { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px dashed #cfdbd5; }
+.conflict-events li { margin: 3px 0; }
+.event-detail { color: #50665e; }
+.eligibility { display: block; font-size: 11px; margin-top: 2px; }
+.eligibility.ok { color: #14663f; }
+.eligibility.blocked { color: #9a5b00; }
 .dashboard-panel,
 .redtide-panel,
 .station-map-panel {
